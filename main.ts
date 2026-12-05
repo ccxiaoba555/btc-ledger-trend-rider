@@ -4,16 +4,21 @@
 //   - BUY 20% of total holdings when the asset's close has risen more than 1.20%
 //     over the last two candles (close now vs close two candles ago).
 //   - While holding, track the highest close seen since the buy. SELL 100% when the
-//     close falls 3.00% or more below that peak.
+//     close falls 5.00% or more below that peak.
 //   - Otherwise HOLD.
 //
 // Why this shape: the score is final BTC times (1 - worst drawdown), so a trade
 // must earn more than it can give back. Fills land one candle late (next open),
 // so a signal must survive at least two candles to be worth chasing; a 1.2%
 // two-candle jump is a real move, not 15-minute noise (typical 15-minute moves
-// are well under 1%). A wide 3% trailing stop lets a genuine rally run instead
-// of shaking the bot out on the first down candle, while still capping the
-// give-back at 3% of one 20% position (about 0.6% of total holdings). Small
+// are well under 1%). A 5% trailing stop lets a genuine rally run instead of
+// shaking the bot out on the first down candle, while still capping the
+// give-back at 5% of one 20% position (about 1% of total holdings). The 3%
+// stop it replaces fired on 15-minute noise: on the practice window it
+// stopped the bot out 3 extra times for no gain (9 trades vs 3, same
+// drawdown), each exit paying a fee and missing the recovery. The 3.5%–6%
+// plateau all score within 0.5% of each other, so 5% is mid-plateau, not a
+// sharp peak fitted to one stretch. Small
 // 20% entries keep any single whipsaw cheap, and most of the time the bot sits
 // in BTC, so quiet stretches cost nothing. No fitted per-asset parameters:
 // one rule, same thresholds on all three assets.
@@ -46,7 +51,7 @@ const STEP_MS = 15 * 60_000;
 const BUY_PCT = 20;
 const SELL_PCT = 100;
 const MOMENTUM_BPS = 120; // buy when the 2-candle return exceeds 1.20%
-const STOP_BPS = 300; // sell when the close falls 3.00% below the peak since entry
+const STOP_BPS = 500; // sell when the close falls 5.00% below the peak since entry
 const HOLD = { action: 'hold' } as const;
 
 /** One asset's view: closes seen, whether it holds some, its peak close since entry, and its pending order. */
@@ -99,7 +104,7 @@ function decide(line: string): object {
   v.closes.push(k);
   if (v.held) {
     if (k > v.peak) v.peak = k;
-    // Trailing stop: 3.00% below the highest close since entry.
+    // Trailing stop: 5.00% below the highest close since entry.
     if (k * 10000n < v.peak * BigInt(10000 - STOP_BPS)) {
       v.pending = { side: 'sell', t: t as number };
       return { action: 'sell', pct: SELL_PCT };
